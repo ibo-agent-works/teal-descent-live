@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teal Descent — a roguelike deckbuilder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #02141a; --bg2: #04222b; --panel: #062e39; --panel2: #083845;
+    --teal: #19e3c2; --teal-dim: #0e8f7c; --gold: #f2c14e; --ink: #e8fff9;
+    --muted: #8fc7bd; --red: #ff6b5e; --coral: #ff8a5c; --violet: #b388ff;
+    --line: rgba(25,227,194,.28);
+  }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink); overflow-x: hidden; min-height: 100vh;
+    background:
+      radial-gradient(900px 500px at 50% -10%, rgba(25,227,194,.20), transparent 60%),
+      radial-gradient(700px 600px at 85% 110%, rgba(14,143,124,.16), transparent 60%),
+      radial-gradient(500px 400px at 8% 90%, rgba(242,193,78,.06), transparent 60%),
+      linear-gradient(180deg, var(--bg2), var(--bg) 55%, #010b0f);
+    background-attachment: fixed;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(rgba(25,227,194,.35) 1px, transparent 1.6px),
+                      radial-gradient(rgba(232,255,249,.25) 1px, transparent 1.4px);
+    background-size: 90px 90px, 57px 57px; background-position: 0 0, 23px 31px;
+  }
+  #app { position: relative; max-width: 1280px; margin: 0 auto; padding: 0 14px 18px; }
+  #app.shake { animation: shake .38s ease; }
+  @keyframes shake {
+    0%,100% { transform: translate(0,0); } 20% { transform: translate(-7px,3px); }
+    40% { transform: translate(6px,-3px); } 60% { transform: translate(-5px,-2px); }
+    80% { transform: translate(4px,2px); }
+  }
+  /* ---------- HUD ---------- */
+  #hud {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 9px 14px; margin: 10px 0 12px; border: 1px solid var(--line);
+    border-radius: 14px; background: linear-gradient(180deg, rgba(8,56,69,.92), rgba(4,34,43,.92));
+    box-shadow: 0 0 24px rgba(25,227,194,.12), inset 0 1px 0 rgba(232,255,249,.08);
+  }
+  #hud .logo { font-size: 21px; font-weight: 800; letter-spacing: .06em; color: var(--teal);
+    text-shadow: 0 0 14px rgba(25,227,194,.65); white-space: nowrap; }
+  #hud .logo span { color: var(--gold); text-shadow: 0 0 14px rgba(242,193,78,.55); }
+  .hud-item { font-size: 14.5px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .hud-item small { color: var(--muted); font-weight: 500; }
+  .hud-spacer { flex: 1; }
+  .relic-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; margin-right: 5px;
+    border: 1px solid rgba(242,193,78,.45); border-radius: 999px; font-size: 12.5px;
+    background: rgba(242,193,78,.10); color: #ffe3a1; cursor: help; white-space: nowrap;
+  }
+  .potion-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; margin-right: 5px;
+    border: 1px solid rgba(179,136,255,.5); border-radius: 999px; font-size: 12.5px;
+    background: rgba(179,136,255,.12); color: #e2d2ff; cursor: pointer; white-space: nowrap;
+  }
+  .potion-chip:hover { background: rgba(179,136,255,.28); }
+  .btn {
+    font: inherit; font-size: 14px; font-weight: 700; color: #03222a; cursor: pointer;
+    background: linear-gradient(180deg, #4ff2d4, #12bfa3); border: 0; border-radius: 10px;
+    padding: 8px 16px; box-shadow: 0 0 14px rgba(25,227,194,.35);
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; filter: grayscale(.5); }
+  .btn.ghost { background: rgba(25,227,194,.10); color: var(--teal); border: 1px solid var(--line);
+    box-shadow: none; padding: 6px 12px; font-size: 13px; }
+  .btn.gold { background: linear-gradient(180deg, #ffd97a, #e0a92e); box-shadow: 0 0 14px rgba(242,193,78,.4); }
+  .btn.big { font-size: 17px; padding: 12px 30px; border-radius: 12px; }
+  /* ---------- generic screens ---------- */
+  .screen-title { text-align: center; font-size: 30px; font-weight: 800; letter-spacing: .04em;
+    color: var(--ink); text-shadow: 0 0 18px rgba(25,227,194,.5); margin: 6px 0 4px; }
+  .screen-sub { text-align: center; color: var(--muted); font-size: 15px; margin-bottom: 14px; }
+  .panel { border: 1px solid var(--line); border-radius: 16px; padding: 18px;
+    background: linear-gradient(180deg, rgba(8,56,69,.85), rgba(4,34,43,.9));
+    box-shadow: 0 10px 34px rgba(0,0,0,.45); }
+  .center-col { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .choice-row { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; align-items: stretch; }
+  .choice-box { width: 270px; text-align: center; }
+  .choice-box h3 { color: var(--gold); margin-bottom: 8px; font-size: 19px; }
+  .choice-box p { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 14px; }
+  /* ---------- title ---------- */
+  #title-wrap { text-align: center; padding: 46px 10px 10px; }
+  #title-wrap .orb {
+    width: 118px; height: 118px; margin: 0 auto 16px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #c8fff3, var(--teal) 42%, #065f52 78%, #03302b);
+    box-shadow: 0 0 55px rgba(25,227,194,.75), 0 0 130px rgba(25,227,194,.35);
+    animation: bob 3.2s ease-in-out infinite; position: relative;
+  }
+  #title-wrap .orb::after { content: ""; position: absolute; inset: -17px; border-radius: 50%;
+    border: 2px dashed rgba(242,193,78,.55); animation: spin 16s linear infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-11px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #title-wrap h1 { font-size: 58px; letter-spacing: .1em; font-weight: 900; color: var(--teal);
+    text-shadow: 0 0 30px rgba(25,227,194,.7); }
+  #title-wrap h1 span { color: var(--gold); text-shadow: 0 0 30px rgba(242,193,78,.6); }
+  #title-wrap p { color: var(--muted); font-size: 16.5px; max-width: 620px; margin: 12px auto 24px; line-height: 1.6; }
+  /* ---------- map ---------- */
+  #map-wrap { position: relative; height: 545px; border: 1px solid var(--line); border-radius: 16px;
+    background: linear-gradient(180deg, rgba(6,46,57,.75), rgba(2,20,26,.9)); overflow: hidden; }
+  #map-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .map-node {
+    position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 38% 30%, #0d4a5a, #052730 75%);
+    border: 2px solid rgba(25,227,194,.4); color: var(--ink); font-size: 22px; z-index: 2;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .map-node .nl { font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .map-node.reachable { cursor: pointer; border-color: var(--teal);
+    box-shadow: 0 0 18px rgba(25,227,194,.75); animation: pulse 1.6s ease-in-out infinite; }
+  .map-node.reachable:hover { transform: scale(1.16); }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 10px rgba(25,227,194,.5); }
+                     50% { box-shadow: 0 0 24px rgba(25,227,194,.95); } }
+  .map-node.done { opacity: .42; border-color: rgba(143,199,189,.35); }
+  .map-node.current { border-color: var(--gold); box-shadow: 0 0 20px rgba(242,193,78,.8); opacity: 1; }
+  .map-node.boss { width: 84px; height: 84px; margin: -42px 0 0 -42px; font-size: 36px;
+    border-color: rgba(255,107,94,.75); background: radial-gradient(circle at 38% 30%, #5a1d16, #2b0d0a 78%); }
+  .map-node.boss.reachable { box-shadow: 0 0 26px rgba(255,107,94,.85); }
+  .map-legend { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;
+    color: var(--muted); font-size: 13px; margin-top: 10px; }
+  /* ---------- combat ---------- */
+  #combat-top { display: flex; gap: 16px; align-items: stretch; }
+  #player-panel { width: 218px; flex: none; text-align: center; }
+  #player-panel .avatar { font-size: 62px; line-height: 1.15;
+    filter: drop-shadow(0 0 16px rgba(25,227,194,.8)); }
+  #player-panel .pname { font-weight: 800; letter-spacing: .05em; color: var(--teal); }
+  #enemies { flex: 1; display: flex; gap: 22px; justify-content: center; align-items: flex-start;
+    padding-top: 8px; flex-wrap: wrap; }
+  .enemy { width: 216px; text-align: center; position: relative; padding: 10px 8px 12px;
+    border-radius: 16px; border: 1px solid transparent; transition: border-color .15s, box-shadow .15s; }
+  .enemy.targetable { cursor: pointer; border-color: var(--red);
+    box-shadow: 0 0 20px rgba(255,107,94,.55); animation: pulse 1.2s ease-in-out infinite; }
+  .enemy.targetable:hover { background: rgba(255,107,94,.08); }
+  .enemy .intent { display: inline-block; font-size: 14px; font-weight: 800; color: #ffd9d4;
+    background: rgba(255,107,94,.16); border: 1px solid rgba(255,107,94,.55);
+    padding: 3px 12px; border-radius: 999px; margin-bottom: 6px; min-height: 26px; }
+  .enemy .intent.calm { color: #c9f5ec; background: rgba(25,227,194,.12); border-color: var(--line); }
+  .enemy .body { font-size: 84px; line-height: 1.12;
+    filter: drop-shadow(0 10px 18px rgba(0,0,0,.6)) drop-shadow(0 0 14px rgba(25,227,194,.25)); }
+  .enemy.boss .body { font-size: 118px; }
+  .enemy .ename { font-weight: 800; font-size: 16.5px; letter-spacing: .03em; }
+  .enemy.dying { animation: die .7s ease forwards; }
+  @keyframes die { to { opacity: 0; transform: translateY(26px) scale(.82) rotate(-6deg); filter: grayscale(1); } }
+  .hpbar { height: 17px; border-radius: 9px; background: rgba(0,0,0,.55);
+    border: 1px solid rgba(232,255,249,.22); overflow: hidden; position: relative; margin: 6px 2px 4px; }
+  .hpbar .fill { height: 100%; background: linear-gradient(90deg, #e0483a, #ff7a5c);
+    transition: width .45s ease; }
+  .hpbar.player .fill { background: linear-gradient(90deg, #0e8f7c, var(--teal)); }
+  .hpbar .hptext { position: absolute; inset: 0; font-size: 11.5px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 3px #000; }
+  .status-row { min-height: 24px; display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; }
+  .chip { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(25,227,194,.10); color: #c9f5ec; }
+  .chip.bad { border-color: rgba(255,107,94,.55); background: rgba(255,107,94,.13); color: #ffd9d4; }
+  .chip.poison { border-color: rgba(140,230,90,.55); background: rgba(140,230,90,.13); color: #dcffc4; }
+  .chip.block { border-color: rgba(120,190,255,.6); background: rgba(120,190,255,.14); color: #d6ecff; }
+  .chip.buff { border-color: rgba(242,193,78,.55); background: rgba(242,193,78,.13); color: #ffe3a1; }
+  .floater { position: absolute; left: 50%; top: 34%; transform: translateX(-50%);
+    font-size: 30px; font-weight: 900; color: #ffb3a8; text-shadow: 0 2px 8px #000;
+    pointer-events: none; z-index: 6; animation: floatUp 1s ease forwards; }
+  .floater.good { color: #9ff5e2; } .floater.gold { color: var(--gold); }
+  @keyframes floatUp { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.8); }
+    18% { opacity: 1; transform: translate(-50%, 0) scale(1.15); }
+    100% { opacity: 0; transform: translate(-50%, -52px) scale(1); } }
+  #combat-bar { display: flex; align-items: center; gap: 16px; margin: 8px 0 2px; flex-wrap: wrap; }
+  #energy { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 19px; color: var(--gold); }
+  .orb-pip { width: 27px; height: 27px; border-radius: 50%; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 14px; color: #3a2a02;
+    background: radial-gradient(circle at 38% 30%, #fff3cf, var(--gold) 60%, #a97b16);
+    box-shadow: 0 0 12px rgba(242,193,78,.7); }
+  .orb-pip.spent { background: radial-gradient(circle at 38% 30%, #33555e, #122a31);
+    color: var(--muted); box-shadow: none; }
+  .pile { font-size: 13.5px; font-weight: 700; color: var(--muted); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 9px; padding: 5px 11px; background: rgba(25,227,194,.06); }
+  .pile:hover { color: var(--ink); background: rgba(25,227,194,.14); }
+  .pile b { color: var(--teal); font-size: 15px; }
+  #combat-log { color: var(--muted); font-size: 13px; min-height: 18px; flex: 1; text-align: center; }
+  #target-hint { text-align: center; color: var(--gold); font-weight: 800; font-size: 15px; min-height: 21px; }
+  /* ---------- cards ---------- */
+  #hand { display: flex; gap: 12px; justify-content: center; align-items: flex-end;
+    padding: 10px 4px 4px; min-height: 224px; }
+  .card {
+    width: 152px; height: 212px; flex: none; border-radius: 14px; padding: 10px 11px;
+    position: relative; cursor: pointer; user-select: none; text-align: center;
+    background: linear-gradient(180deg, #0a4252, #052730 70%);
+    border: 2px solid rgba(25,227,194,.5);
+    box-shadow: 0 10px 22px rgba(0,0,0,.55), inset 0 1px 0 rgba(232,255,249,.14);
+    transition: transform .16s ease, box-shadow .16s ease; display: flex; flex-direction: column;
+  }
+  .card:hover { transform: translateY(-16px) scale(1.045); z-index: 3;
+    box-shadow: 0 18px 34px rgba(0,0,0,.6), 0 0 22px rgba(25,227,194,.45); }
+  .card.selected { transform: translateY(-24px) scale(1.06); border-color: var(--gold);
+    box-shadow: 0 18px 34px rgba(0,0,0,.6), 0 0 26px rgba(242,193,78,.75); z-index: 4; }
+  .card.unplayable { opacity: .48; filter: saturate(.45); }
+  .card.unplayable:hover { transform: translateY(-5px); }
+  .card.attack { border-color: rgba(255,138,92,.75); }
+  .card.power { border-color: rgba(179,136,255,.8); }
+  .card.rare { box-shadow: 0 10px 22px rgba(0,0,0,.55), 0 0 18px rgba(242,193,78,.4); }
+  .card .cost { position: absolute; top: -11px; left: -11px; width: 36px; height: 36px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 900; color: #3a2a02;
+    background: radial-gradient(circle at 38% 30%, #fff3cf, var(--gold) 60%, #a97b16);
+    box-shadow: 0 0 12px rgba(242,193,78,.8); border: 2px solid #ffe9b0; }
+  .card .cname { font-weight: 800; font-size: 15px; line-height: 1.2; min-height: 36px;
+    display: flex; align-items: center; justify-content: center; }
+  .card .ctype { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .card.attack .ctype { color: var(--coral); } .card.power .ctype { color: var(--violet); }
+  .card .cicon { font-size: 42px; line-height: 1.25; filter: drop-shadow(0 0 10px rgba(25,227,194,.5)); }
+  .card .cdesc { font-size: 13px; line-height: 1.42; color: #d9fff5; flex: 1; }
+  .card .cdesc b { color: var(--gold); }
+  .card .cflavor { font-size: 10.5px; font-style: italic; color: var(--muted); }
+  .card.static { cursor: default; } .card.static:hover { transform: translateY(-8px) scale(1.03); }
+  .card .price-tag { position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(180deg,#ffd97a,#e0a92e); color: #3a2a02; font-weight: 900;
+    font-size: 13px; padding: 2px 13px; border-radius: 999px; white-space: nowrap; }
+  .card.sold { opacity: .35; filter: grayscale(.8); pointer-events: none; }
+  /* ---------- modal ---------- */
+  #modal-back { position: fixed; inset: 0; background: rgba(1,10,13,.78); z-index: 40;
+    display: none; align-items: center; justify-content: center; padding: 20px; }
+  #modal-back.open { display: flex; }
+  #modal { max-width: 880px; width: 100%; max-height: 88vh; overflow-y: auto; }
+  #modal h2 { color: var(--teal); margin-bottom: 12px; text-align: center; }
+  .deck-grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; padding: 8px 2px; }
+  .deck-grid .card { width: 138px; height: 196px; }
+  .help-text { line-height: 1.75; font-size: 15px; color: #d9fff5; }
+  .help-text b { color: var(--gold); }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
+  .stat-box { text-align: center; padding: 13px 6px; border: 1px solid var(--line);
+    border-radius: 12px; background: rgba(25,227,194,.06); }
+  .stat-box .v { font-size: 26px; font-weight: 900; color: var(--teal); }
+  .stat-box .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+  .big-emoji { font-size: 74px; text-align: center; filter: drop-shadow(0 0 20px rgba(242,193,78,.6)); }
+  @media (max-width: 760px) {
+    #combat-top { flex-direction: column; } #player-panel { width: 100%; }
+    #hand { flex-wrap: wrap; } #title-wrap h1 { font-size: 40px; }
+    .enemy { width: 160px; } .enemy .body { font-size: 60px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud"></div>
+  <div id="main"></div>
+</div>
+<div id="modal-back"><div id="modal" class="panel"></div></div>
+<script>
+"use strict";
+/* ============================================================
+   TEAL DESCENT — a roguelike deckbuilder in one static file.
+   Descend the glowing abyss: branch through the map, draft a
+   deck, read enemy intents, and slay the Abyssal Sovereign.
+   ============================================================ */
+
+/* ---------- seeded RNG (mulberry32) ---------- */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let rng = mulberry32(1);
+const ri = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));       // int in [lo,hi]
+const pick = arr => arr[Math.floor(rng() * arr.length)];
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const $ = sel => document.querySelector(sel);
+
+/* ---------- sound (WebAudio, no files) ---------- */
+let audioCtx = null, muted = false;
+function beep(freq, dur, type, vol, slideTo) {
+  if (muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime, osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    osc.type = type || "sine"; osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol || 0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(audioCtx.destination); osc.start(t); osc.stop(t + dur);
+  } catch (e) { /* audio unavailable: stay silent */ }
+}
+const sfx = {
+  card:  () => beep(620, .12, "triangle", .07, 920),
+  hit:   () => beep(190, .16, "sawtooth", .09, 70),
+  bigHit:() => { beep(130, .3, "sawtooth", .13, 45); beep(70, .34, "square", .08, 38); },
+  block: () => beep(340, .14, "square", .05, 260),
+  hurt:  () => beep(240, .2, "sawtooth", .09, 110),
+  gold:  () => { beep(1180, .1, "sine", .06); setTimeout(() => beep(1560, .16, "sine", .06), 70); },
+  win:   () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, .24, "triangle", .08), i * 120)),
+  lose:  () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, .3, "triangle", .08), i * 150)),
+  click: () => beep(840, .06, "sine", .04),
+};
+
+/* ---------- card pool (26 distinct cards) ----------
+   Fields: dmg/hits, block, draw, energy, poison, vuln, weak, str,
+   heal, aoe, exhaust, pierce, power (persistent), up = upgraded values. */
+const CARDS = {
+  strike:   { name:"Abyssal Strike", cost:1, type:"attack", rar:"common",   icon:"⚔️", dmg:6,
+              up:{dmg:9}, flavor:"The deep cuts first." },
+  guard:    { name:"Coral Guard",    cost:1, type:"skill",  rar:"common",   icon:"🛡️", block:5,
+              up:{block:8}, flavor:"Living stone, patient stone." },
+  jab:      { name:"Quick Jab",      cost:0, type:"attack", rar:"common",   icon:"🗡️", dmg:3, draw:1,
+              up:{dmg:5}, flavor:"In, out, gone." },
+  venom:    { name:"Venom Dart",     cost:1, type:"attack", rar:"common",   icon:"☠️", dmg:3, poison:4,
+              up:{dmg:5, poison:6}, flavor:"It only stings once." },
+  cleave:   { name:"Undertow",       cost:1, type:"attack", rar:"common",   icon:"🌊", dmg:7, aoe:true,
+              up:{dmg:10}, flavor:"The current takes everyone." },
+  twin:     { name:"Twin Currents",  cost:1, type:"attack", rar:"common",   icon:"🌀", dmg:4, hits:2,
+              up:{dmg:6}, flavor:"Two rivers, one throat." },
+  breath:   { name:"Deep Breath",    cost:1, type:"skill",  rar:"common",   icon:"🫧", draw:2,
+              up:{draw:3}, flavor:"Fill your lungs with dark." },
+  surge:    { name:"Surge",          cost:0, type:"skill",  rar:"uncommon", icon:"⚡", energy:1, exhaust:true,
+              up:{energy:2}, flavor:"Borrowed lightning." },
+  heavy:    { name:"Crushing Depth", cost:2, type:"attack", rar:"uncommon", icon:"🪨", dmg:14,
+              up:{dmg:19}, flavor:"Pressure is a weapon." },
+  shatter:  { name:"Shatter Shell",  cost:2, type:"attack", rar:"uncommon", icon:"💥", dmg:10, vuln:2,
+              up:{dmg:13, vuln:3}, flavor:"Every armor has a seam." },
+  mist:     { name:"Dimming Mist",   cost:0, type:"skill",  rar:"uncommon", icon:"🌫️", weak:2, exhaust:true,
+              up:{weak:3}, flavor:"They swing at shadows." },
+  fortify:  { name:"Fortify",        cost:2, type:"skill",  rar:"uncommon", icon:"🏰", block:12,
+              up:{block:16}, flavor:"Become the reef." },
+  reefwall: { name:"Reef Wall",      cost:1, type:"skill",  rar:"uncommon", icon:"🪸", block:8,
+              up:{block:11}, flavor:"A thousand years of patience." },
+  leech:    { name:"Leech Fang",     cost:1, type:"attack", rar:"uncommon", icon:"🦷", dmg:7, heal:3,
+              up:{dmg:10, heal:5}, flavor:"What is theirs is yours." },
+  pierce:   { name:"Piercing Lance", cost:1, type:"attack", rar:"uncommon", icon:"🔱", dmg:9, pierce:true,
+              up:{dmg:13}, flavor:"Block means nothing here." },
+  riposte:  { name:"Riposte",        cost:1, type:"skill",  rar:"uncommon", icon:"🤺", block:6, str:1,
+              up:{block:9}, flavor:"Answer steel with steel." },
+  might:    { name:"Abyssal Might",  cost:1, type:"power",  rar:"uncommon", icon:"💪", str:2, power:true,
+              up:{str:3}, flavor:"The pressure remakes you." },
+  coral:    { name:"Coral Armor",    cost:2, type:"power",  rar:"uncommon", icon:"🐚", plated:3, power:true,
+              up:{plated:4, cost:1}, flavor:"It grows while you fight." },
+  bloom:    { name:"Toxic Bloom",    cost:1, type:"power",  rar:"uncommon", icon:"🌺", toxic:2, power:true,
+              up:{toxic:3}, flavor:"Beautiful. Fatal." },
+  mend:     { name:"Mending Tide",   cost:1, type:"skill",  rar:"rare",     icon:"💚", heal:7, exhaust:true,
+              up:{heal:11}, flavor:"The sea gives back." },
+  plunge:   { name:"Final Plunge",   cost:2, type:"attack", rar:"rare",     icon:"☄️", dmg:19, exhaust:true,
+              up:{dmg:26}, flavor:"All the way down." },
+  mael:     { name:"Maelstrom",      cost:3, type:"attack", rar:"rare",     icon:"🌪️", dmg:12, aoe:true, vuln:1,
+              up:{dmg:16, vuln:2}, flavor:"The ocean, angry." },
+  brine:    { name:"Brine Cloud",    cost:2, type:"skill",  rar:"rare",     icon:"🧪", poison:7, aoe:true,
+              up:{poison:10}, flavor:"Breathe deep, darlings." },
+  thirdeye: { name:"Eye of the Deep",cost:1, type:"power",  rar:"rare",     icon:"👁️", focus:1, power:true,
+              up:{cost:0}, flavor:"It sees the next card. And you." },
+  dive:     { name:"Desperate Dive", cost:1, type:"skill",  rar:"rare",     icon:"🤿", draw:3, exhaust:true,
+              up:{draw:4}, flavor:"No time to surface." },
+  anchor:   { name:"Anchor Slam",    cost:2, type:"attack", rar:"rare",     icon:"⚓", dmg:11, weak:1, vuln:1,
+              up:{dmg:15}, flavor:"Dropped from a drowned ship." },
+};
+const CARD_IDS = Object.keys(CARDS);
+let uidSeq = 1;
+const makeCard = (id, up) => ({ uid: uidSeq++, id, up: !!up });
+function cardVals(c) {  // effective values, applying upgrade overrides
+  const d = CARDS[c.id], v = Object.assign({}, d);
+  if (c.up && d.up) Object.assign(v, d.up);
+  return v;
+}
+function cardDesc(c) {
+  const v = cardVals(c), parts = [];
+  if (v.dmg) parts.push(`Deal <b>${v.dmg}</b> damage${v.hits ? ` <b>${v.hits}</b> times` : ""}${v.aoe ? " to <b>ALL</b> enemies" : ""}.`);
+  if (v.pierce) parts.push("Ignores Block.");
+  if (v.block) parts.push(`Gain <b>${v.block}</b> Block.`);
+  if (v.poison) parts.push(`Apply <b>${v.poison}</b> Poison${v.aoe ? " to ALL enemies" : ""}.`);
+  if (v.vuln) parts.push(`Apply <b>${v.vuln}</b> Vulnerable${v.aoe ? " to ALL" : ""}.`);
+  if (v.weak) parts.push(`Apply <b>${v.weak}</b> Weak${v.aoe ? " to ALL" : ""}.`);
+  if (v.str) parts.push(v.power ? `Gain <b>${v.str}</b> Strength.` : `Gain <b>${v.str}</b> Strength.`);
+  if (v.plated) parts.push(`Gain <b>${v.plated}</b> Block at the start of each turn.`);
+  if (v.toxic) parts.push(`At the start of your turn, apply <b>${v.toxic}</b> Poison to ALL enemies.`);
+  if (v.focus) parts.push(`Draw <b>${v.focus}</b> extra card each turn.`);
+  if (v.draw) parts.push(`Draw <b>${v.draw}</b> card${v.draw > 1 ? "s" : ""}.`);
+  if (v.energy) parts.push(`Gain <b>${v.energy}</b> Energy.`);
+  if (v.heal) parts.push(`Heal <b>${v.heal}</b> HP.`);
+  if (v.exhaust) parts.push("<i>Exhaust.</i>");
+  return parts.join(" ");
+}
+function cardHTML(c, opts) {
+  opts = opts || {};
+  const d = CARDS[c.id], v = cardVals(c);
+  const cls = ["card", d.type, d.rar, opts.cls || ""].join(" ");
+  return `<div class="${cls}" ${opts.attrs || ""}>
+    <div class="cost">${v.cost}</div>
+    <div class="cname">${d.name}${c.up ? "+" : ""}</div>
+    <div class="ctype">${d.type} · ${d.rar}</div>
+    <div class="cicon">${d.icon}</div>
+    <div class="cdesc">${cardDesc(c)}</div>
+    <div class="cflavor">${d.flavor}</div>
+    ${opts.price != null ? `<div class="price-tag">🪙 ${opts.price}</div>` : ""}
+  </div>`;
+}
+
+/* ---------- relics & potions ---------- */
+const RELICS = {
+  pearl:  { name:"Pearl Heart",   icon:"🦪", desc:"+10 Max HP and heal 10 when gained." },
+  ember:  { name:"Ember Shell",   icon:"🔥", desc:"Start each combat with 1 Strength." },
+  coral:  { name:"Coral Charm",   icon:"🪸", desc:"Start each combat with 8 Block." },
+  coin:   { name:"Lucky Coin",    icon:"🪙", desc:"Gain 25% more gold from combat." },
+  swift:  { name:"Swift Fin",     icon:"🐬", desc:"Draw 1 extra card on the first turn." },
+  venomg: { name:"Venom Gland",   icon:"🧪", desc:"Your Poison applications are +2." },
+  tide:   { name:"Tide Crystal",  icon:"🔷", desc:"+1 Energy on the first turn of combat." },
+  kelp:   { name:"Healing Kelp",  icon:"🌿", desc:"Heal 4 HP after each combat." },
+};
+const POTIONS = {
+  heal:   { name:"Tidewater Flask", icon:"🧴", desc:"Heal 20 HP." },
+  energy: { name:"Storm Draught",   icon:"⚡", desc:"Gain 2 Energy (combat)." },
+  might:  { name:"Giant's Brine",   icon:"💪", desc:"Gain 2 Strength (combat)." },
+  aegis:  { name:"Aegis Vial",      icon:"🛡️", desc:"Gain 12 Block (combat)." },
+  bomb:   { name:"Venom Bomb",      icon:"💣", desc:"Apply 8 Poison to ALL enemies (combat)." },
+};
+
+/* ---------- enemies ----------
+   moves cycle in order; kind: atk/def/buff/debuff. Boss has phases. */
+const ENEMIES = {
+  crab:   { name:"Reef Crab",      icon:"🦀", hp:[28,36], moves:[
+    {kind:"atk",dmg:7},{kind:"def",block:8},{kind:"atk",dmg:9}] },
+  eel:    { name:"Volt Eel",       icon:"🐍", hp:[24,32], moves:[
+    {kind:"atk",dmg:5,hits:2},{kind:"atk",dmg:8},{kind:"buff",str:2}] },
+  jelly:  { name:"Gloom Jelly",    icon:"🪼", hp:[22,30], moves:[
+    {kind:"debuff",weak:2},{kind:"atk",dmg:7},{kind:"debuff",vuln:2},{kind:"atk",dmg:9}] },
+  squid:  { name:"Ink Squid",      icon:"🦑", hp:[34,44], moves:[
+    {kind:"atk",dmg:10},{kind:"debuff",weak:1,vuln:1},{kind:"atk",dmg:6,hits:2}] },
+  shark:  { name:"Rift Shark",     icon:"🦈", hp:[42,54], moves:[
+    {kind:"atk",dmg:12},{kind:"atk",dmg:7,hits:2},{kind:"buff",str:2},{kind:"atk",dmg:14}] },
+  angler: { name:"Lantern Angler", icon:"🐡", hp:[38,48], moves:[
+    {kind:"debuff",vuln:2},{kind:"atk",dmg:13},{kind:"def",block:12},{kind:"atk",dmg:10}] },
+  golem:  { name:"Sunken Golem",   icon:"🗿", hp:[78,92], elite:true, moves:[
+    {kind:"def",block:14},{kind:"atk",dmg:15},{kind:"buff",str:3},{kind:"atk",dmg:9,hits:2}] },
+  levi:   { name:"Leviathan Pup",  icon:"🐙", hp:[70,86], elite:true, moves:[
+    {kind:"atk",dmg:8,hits:2},{kind:"debuff",weak:2,vuln:1},{kind:"atk",dmg:17},{kind:"buff",str:2}] },
+  boss:   { name:"The Abyssal Sovereign", icon:"👑", hp:[168,168], boss:true, moves:[
+    {kind:"atk",dmg:14},{kind:"debuff",weak:2,vuln:2},{kind:"atk",dmg:8,hits:3},
+    {kind:"def",block:18},{kind:"buff",str:3},{kind:"atk",dmg:20}] },
+};
+function intentText(m) {
+  if (!m) return "…";
+  if (m.kind === "atk") return `⚔️ Attack ${m.dmg}${m.hits ? "×" + m.hits : ""}`;
+  if (m.kind === "def") return `🛡️ Defend ${m.block}`;
+  if (m.kind === "buff") return `▲ Buff +${m.str} Str`;
+  const bits = [];
+  if (m.weak) bits.push(`Weak ${m.weak}`);
+  if (m.vuln) bits.push(`Vulnerable ${m.vuln}`);
+  return `▼ ${bits.join(" · ")}`;
+}
+
+/* ---------- run state ---------- */
+let G = null;   // whole run
+let C = null;   // combat state (null outside combat)
+function newRun(seed) {
+  rng = mulberry32(seed);
+  G = {
+    seed, screen: "title", hp: 80, maxhp: 80, gold: 99,
+    deck: [], relics: [], potions: ["heal"],
+    map: [], currentId: null, nodeSeq: 0,
+    stats: { kills: 0, turns: 0, cardsPlayed: 0, goldEarned: 0, floors: 0 },
+    reward: null, shop: null, event: null, pendingNode: null,
+  };
+  for (let i = 0; i < 5; i++) G.deck.push(makeCard("strike"));
+  for (let i = 0; i < 4; i++) G.deck.push(makeCard("guard"));
+  G.deck.push(makeCard("venom"));
+  genMap();
+}
+const hasRelic = id => G.relics.includes(id);
+function gainRelic(id) {
+  if (hasRelic(id)) return false;
+  G.relics.push(id);
+  if (id === "pearl") { G.maxhp += 10; G.hp = Math.min(G.maxhp, G.hp + 10); }
+  return true;
+}
+function randomRelic() {
+  const left = Object.keys(RELICS).filter(id => !hasRelic(id));
+  return left.length ? pick(left) : null;
+}
+function gainGold(n) { G.gold += n; G.stats.goldEarned += n; }
+
+/* ---------- branching map: 8 columns + boss ---------- */
+const NODE_TYPES = {
+  combat:   { icon:"⚔️", label:"Fight" },
+  elite:    { icon:"💀", label:"Elite" },
+  rest:     { icon:"🔥", label:"Rest" },
+  shop:     { icon:"🛒", label:"Shop" },
+  event:    { icon:"❓", label:"Event" },
+  treasure: { icon:"💎", label:"Treasure" },
+  boss:     { icon:"👑", label:"BOSS" },
+};
+function nodeTypeFor(col) {
+  if (col === 0) return "combat";
+  if (col === 7) return pick(["rest", "shop", "rest"]);
+  const r = rng();
+  if (col >= 3 && r < 0.16) return "elite";
+  if (r < 0.55) return "combat";
+  if (r < 0.68) return "event";
+  if (r < 0.79) return "rest";
+  if (r < 0.90) return "shop";
+  return "treasure";
+}
+function genMap() {
+  G.map = [];
+  const COLS = 8, ROWS = 4;
+  let prevCol = [];
+  for (let col = 0; col < COLS; col++) {
+    const rows = shuffle([0, 1, 2, 3].slice()).slice(0, col === 0 ? 3 : ri(3, 4)).sort();
+    const nodes = rows.map(row => {
+      const n = { id: G.nodeSeq++, col, row, type: nodeTypeFor(col),
+                  x: 6 + col * 11.4, y: 13 + row * 24.5, next: [], done: false };
+      G.map.push(n); return n;
+    });
+    // connect each previous node to 1-2 nearest nodes in this column
+    for (const p of prevCol) {
+      const sorted = nodes.slice().sort((a, b) => Math.abs(a.row - p.row) - Math.abs(b.row - p.row));
+      p.next.push(sorted[0].id);
+      if (sorted[1] && rng() < 0.55 && Math.abs(sorted[1].row - p.row) <= 1) p.next.push(sorted[1].id);
+    }
+    // guarantee every node here has an incoming path
+    for (const n of nodes) {
+      if (!prevCol.length) break;
+      if (!prevCol.some(p => p.next.includes(n.id))) {
+        const nearest = prevCol.slice().sort((a, b) => Math.abs(a.row - n.row) - Math.abs(b.row - n.row))[0];
+        nearest.next.push(n.id);
+      }
+    }
+    prevCol = nodes;
+  }
+  const boss = { id: G.nodeSeq++, col: 8, row: 1.5, type: "boss", x: 95.5, y: 49.75, next: [], done: false };
+  G.map.push(boss);
+  for (const p of prevCol) p.next.push(boss.id);
+}
+const nodeById = id => G.map.find(n => n.id === id);
+function reachableIds() {
+  if (G.currentId == null) return G.map.filter(n => n.col === 0).map(n => n.id);
+  const cur = nodeById(G.currentId);
+  return cur ? cur.next.slice() : [];
+}
+
+/* ---------- combat ---------- */
+function spawnEnemy(typeId, scale) {
+  const d = ENEMIES[typeId];
+  const hp = Math.round(ri(d.hp[0], d.hp[1]) * (scale || 1));
+  return { typeId, name: d.name, icon: d.icon, hp, maxhp: hp, block: 0,
+           str: 0, weak: 0, vuln: 0, poison: 0, moveIdx: ri(0, d.moves.length - 1),
+           elite: !!d.elite, boss: !!d.boss, dead: false, phase: 1 };
+}
+function encounterFor(node) {
+  const col = node.col;
+  if (node.type === "boss") return ["boss"];
+  if (node.type === "elite") return [pick(["golem", "levi"])];
+  const pool = col <= 1 ? ["crab", "eel", "jelly"]
+             : col <= 4 ? ["crab", "eel", "jelly", "squid", "angler"]
+             : ["squid", "shark", "angler", "eel", "jelly"];
+  if (col >= 2 && rng() < 0.55) return [pick(pool), pick(pool)];   // pairs later on
+  return [pick(pool)];
+}
+function startCombat(node) {
+  const scale = node.type === "boss" ? 1 : 1 + node.col * 0.045;                 // gentle depth scaling
+  C = {
+    node, enemies: encounterFor(node).map(t => spawnEnemy(t, scale)),
+    drawPile: shuffle(G.deck.map(c => ({ uid: c.uid, id: c.id, up: c.up }))),
+    hand: [], discard: [], exhausted: [],
+    energy: 3, maxEnergy: 3, turn: 0, selected: -1, busy: false, over: false,
+    p: { block: 0, str: 0, weak: 0, vuln: 0, poison: 0, plated: 0, toxic: 0, focus: 0 },
+    log: "The water stills. Something is watching…",
+  };
+  if (hasRelic("ember")) C.p.str += 1;
+  if (hasRelic("coral")) C.p.block += 8;
+  G.screen = "combat";
+  beginPlayerTurn(true);
+}
+function drawCards(n) {
+  for (let i = 0; i < n; i++) {
+    if (!C.drawPile.length) {
+      if (!C.discard.length) return;
+      C.drawPile = shuffle(C.discard); C.discard = [];
+      C.log = "Discard shuffled back into the deck.";
+    }
+    if (C.hand.length >= 10) { C.discard.push(C.drawPile.pop()); }
+    else C.hand.push(C.drawPile.pop());
+  }
+}
+function beginPlayerTurn(first) {
+  C.turn++; G.stats.turns++;
+  C.energy = C.maxEnergy + (first && hasRelic("tide") ? 1 : 0);
+  if (!first) C.p.block = 0;                          // Block decays each turn
+  if (C.p.plated) C.p.block += C.p.plated;
+  if (C.p.poison > 0) { hurtPlayer(C.p.poison, true); C.p.poison--; }
+  if (C.p.toxic) for (const e of aliveEnemies()) e.poison += C.p.toxic;
+  if (C.p.weak > 0) C.p.weak--;
+  if (C.p.vuln > 0) C.p.vuln--;
+  drawCards(5 + C.p.focus + (first && hasRelic("swift") ? 1 : 0));
+  C.selected = -1; C.busy = false;
+  if (checkCombatEnd()) return;
+  render();
+}
+const aliveEnemies = () => C.enemies.filter(e => !e.dead);
+function logMsg(m) { C.log = m; }
+
+/* damage to an enemy; returns HP actually lost */
+function damageEnemy(e, raw, pierce) {
+  let dmg = Math.max(0, Math.floor(raw));
+  if (!pierce && e.block > 0) {
+    const absorbed = Math.min(e.block, dmg);
+    e.block -= absorbed; dmg -= absorbed;
+    if (absorbed > 0) setTimeout(() => floater(e, "🛡️ " + absorbed, "good"), 30);
+  }
+  e.hp -= dmg;
+  if (dmg >= 14) { shake(); sfx.bigHit(); } else if (dmg > 0) sfx.hit();
+  if (e.hp <= 0 && !e.dead) {
+    e.hp = 0; e.dead = true; G.stats.kills++;
+    logMsg(`${e.name} sinks into the dark.`);
+  }
+  return dmg;
+}
+function hurtPlayer(raw, ignoreBlock) {
+  let dmg = Math.max(0, Math.floor(raw));
+  if (!ignoreBlock && C.p.block > 0) {
+    const absorbed = Math.min(C.p.block, dmg);
+    C.p.block -= absorbed; dmg -= absorbed;
+    if (absorbed > 0) setTimeout(() => floater("player", "🛡️ " + absorbed, "good"), 30);
+    if (dmg === 0) sfx.block();
+  }
+  if (dmg > 0) {
+    G.hp -= dmg; sfx.hurt();
+    if (dmg >= 14) shake();
+    setTimeout(() => floater("player", "-" + dmg, ""), 30);
+  }
+  return dmg;
+}
+function shake() {
+  const app = $("#app");
+  app.classList.remove("shake"); void app.offsetWidth; app.classList.add("shake");
+}
+function floater(target, text, cls) {
+  const el = target === "player" ? $("#player-panel")
+           : document.querySelector(`[data-eid="${C.enemies.indexOf(target)}"]`);
+  if (!el) return;
+  const f = document.createElement("div");
+  f.className = "floater " + (cls || ""); f.textContent = text;
+  el.style.position = "relative"; el.appendChild(f);
+  setTimeout(() => f.remove(), 1050);
+}
+
+/* play hand card at index i, optionally at enemy target */
+function tryPlayCard(i) {
+  if (!C || C.busy || C.over) return;
+  const c = C.hand[i]; if (!c) return;
+  const v = cardVals(c);
+  if (v.cost > C.energy) { logMsg("Not enough Energy."); render(); return; }
+  const needsTarget = v.dmg && !v.aoe || (v.poison && !v.aoe && !v.dmg) || (v.vuln && !v.aoe && !v.dmg) || (v.weak && !v.aoe && !v.dmg);
+  if (needsTarget && aliveEnemies().length > 1) {
+    C.selected = (C.selected === i ? -1 : i);
+    logMsg(C.selected >= 0 ? `Choose a target for ${CARDS[c.id].name}.` : "");
+    sfx.click(); render(); return;
+  }
+  playCard(i, aliveEnemies()[0] || null);
+}
+function playCard(i, target) {
+  const c = C.hand[i], v = cardVals(c), d = CARDS[c.id];
+  C.energy -= v.cost; C.selected = -1; G.stats.cardsPlayed++;
+  C.hand.splice(i, 1);
+  sfx.card();
+  const poisonBonus = hasRelic("venomg") ? 2 : 0;
+  const targets = v.aoe ? aliveEnemies() : (target ? [target] : []);
+  if (v.dmg) {
+    for (const e of targets) {
+      for (let h = 0; h < (v.hits || 1); h++) {
+        if (e.dead) break;
+        let raw = v.dmg + C.p.str;
+        if (C.p.weak > 0) raw *= 0.75;
+        if (e.vuln > 0) raw *= 1.5;
+        const dealt = damageEnemy(e, raw, v.pierce);
+        setTimeout(((ee, dd) => () => floater(ee, "-" + dd, ""))(e, dealt), 40 + h * 130);
+      }
+    }
+  }
+  for (const e of targets) {
+    if (e.dead) continue;
+    if (v.poison) e.poison += v.poison + poisonBonus;
+    if (v.vuln) e.vuln += v.vuln;
+    if (v.weak) e.weak += v.weak;
+  }
+  if (v.block) { C.p.block += v.block; sfx.block(); }
+  if (v.str) C.p.str += v.str;
+  if (v.plated) C.p.plated += v.plated;
+  if (v.toxic) C.p.toxic += v.toxic;
+  if (v.focus) C.p.focus += v.focus;
+  if (v.energy) C.energy += v.energy;
+  if (v.heal) { G.hp = Math.min(G.maxhp, G.hp + v.heal);
+                setTimeout(() => floater("player", "+" + v.heal, "good"), 40); }
+  if (v.draw) drawCards(v.draw);
+  if (v.exhaust || d.type === "power") C.exhausted.push(c); else C.discard.push(c);
+  logMsg(`Played ${d.name}${c.up ? "+" : ""}.`);
+  render();
+  checkCombatEnd();
+}
+function usePotion(idx) {
+  const id = G.potions[idx]; if (!id) return;
+  if (id !== "heal" && G.screen !== "combat") { alert("That potion only works in combat."); return; }
+  if (C && (C.busy || C.over) && id !== "heal") return;
+  G.potions.splice(idx, 1); sfx.gold();
+  if (id === "heal") G.hp = Math.min(G.maxhp, G.hp + 20);
+  if (C) {
+    if (id === "energy") C.energy += 2;
+    if (id === "might") C.p.str += 2;
+    if (id === "aegis") C.p.block += 12;
+    if (id === "bomb") for (const e of aliveEnemies()) e.poison += 8;
+    logMsg(`Used ${POTIONS[id].name}.`);
+  }
+  render();
+  if (C) checkCombatEnd();
+}
+
+/* enemy turn: poison ticks, then each living enemy executes its intent */
+function endTurn() {
+  if (!C || C.busy || C.over) return;
+  C.busy = true; C.selected = -1;
+  C.discard.push(...C.hand); C.hand = [];
+  logMsg("Enemy turn…"); render();
+  let delay = 420;
+  for (const e of C.enemies) {
+    if (e.dead) continue;
+    setTimeout(() => enemyAct(e), delay);
+    delay += 620;
+  }
+  setTimeout(() => {
+    if (checkCombatEnd()) return;
+    for (const e of aliveEnemies()) {           // advance intents
+      const moves = ENEMIES[e.typeId].moves;
+      e.moveIdx = (e.moveIdx + 1) % moves.length;
+      if (e.boss) bossPhaseCheck(e);
+    }
+    beginPlayerTurn(false);
+  }, delay + 150);
+}
+function bossPhaseCheck(e) {
+  const frac = e.hp / e.maxhp;
+  const phase = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
+  if (phase !== e.phase) {
+    e.phase = phase; e.str += 2;
+    logMsg(`The Sovereign ${phase === 2 ? "seethes with rage" : "enters its final fury"}! +2 Strength.`);
+    shake();
+  }
+}
+function enemyAct(e) {
+  if (e.dead || !C || C.over) return;
+  e.block = 0;                                   // enemy Block decays
+  if (e.poison > 0) {
+    const tick = e.poison; e.poison--;
+    e.hp -= tick;
+    render(); floater(e, "☠️ -" + tick, "good");
+    if (e.hp <= 0) { e.hp = 0; e.dead = true; G.stats.kills++;
+      logMsg(`${e.name} dissolves in venom.`); render(); checkCombatEnd(); return; }
+  }
+  if (e.weak > 0) e.weak--;
+  if (e.vuln > 0) e.vuln--;
+  const m = ENEMIES[e.typeId].moves[e.moveIdx];
+  if (m.kind === "atk") {
+    for (let h = 0; h < (m.hits || 1); h++) {
+      let raw = m.dmg + e.str;
+      if (e.weak > 0) raw *= 0.75;
+      if (C.p.vuln > 0) raw *= 1.5;
+      hurtPlayer(raw, false);
+    }
+    logMsg(`${e.name} attacks for ${m.dmg + e.str}${m.hits ? "×" + m.hits : ""}.`);
+  } else if (m.kind === "def") {
+    e.block += m.block; sfx.block();
+    logMsg(`${e.name} braces behind ${m.block} Block.`);
+  } else if (m.kind === "buff") {
+    e.str += m.str;
+    logMsg(`${e.name} grows stronger (+${m.str} Strength).`);
+  } else if (m.kind === "debuff") {
+    if (m.weak) C.p.weak += m.weak;
+    if (m.vuln) C.p.vuln += m.vuln;
+    logMsg(`${e.name} dims your senses.`);
+  }
+  render();
+  checkCombatEnd();
+}
+function checkCombatEnd() {
+  if (!C || C.over) return false;
+  if (G.hp <= 0) {
+    G.hp = 0; C.over = true; sfx.lose();
+    setTimeout(() => { G.screen = "lose"; C = null; render(); }, 900);
+    render(); return true;
+  }
+  if (aliveEnemies().length === 0) {
+    C.over = true;
+    const node = C.node;
+    setTimeout(() => combatVictory(node), 750);
+    render(); return true;
+  }
+  return false;
+}
+function draftChoices(n) {
+  const out = [], seen = new Set();
+  let guard = 0;
+  while (out.length < n && guard++ < 200) {
+    const r = rng();
+    const rar = r < 0.58 ? "common" : r < 0.88 ? "uncommon" : "rare";
+    const pool = CARD_IDS.filter(id => CARDS[id].rar === rar && !seen.has(id));
+    if (!pool.length) continue;
+    const id = pick(pool); seen.add(id); out.push(makeCard(id));
+  }
+  return out;
+}
+function combatVictory(node) {
+  sfx.win();
+  if (hasRelic("kelp")) G.hp = Math.min(G.maxhp, G.hp + 4);
+  completeNode(node);
+  if (node.type === "boss") { G.screen = "win"; C = null; render(); return; }
+  let gold = node.type === "elite" ? ri(38, 55) : ri(14, 26);
+  if (hasRelic("coin")) gold = Math.round(gold * 1.25);
+  gainGold(gold);
+  let relicGained = null;
+  if (node.type === "elite") {
+    relicGained = randomRelic();
+    if (relicGained) gainRelic(relicGained);
+  }
+  let potionGained = null;
+  if (rng() < 0.35 && G.potions.length < 3) {
+    potionGained = pick(Object.keys(POTIONS));
+    G.potions.push(potionGained);
+  }
+  G.reward = { gold, cards: draftChoices(3), relicGained, potionGained, elite: node.type === "elite" };
+  C = null; G.screen = "reward"; render();
+}
+function completeNode(node) {
+  node.done = true; G.currentId = node.id; G.stats.floors = node.col + 1;
+}
+
+/* ---------- non-combat nodes ---------- */
+function enterNode(id) {
+  const node = nodeById(id);
+  if (!node || !reachableIds().includes(id)) return;
+  sfx.click(); G.pendingNode = node;
+  if (node.type === "combat" || node.type === "elite" || node.type === "boss") { startCombat(node); render(); return; }
+  if (node.type === "shop") {
+    G.shop = {
+      cards: draftChoices(4).map(c => ({ card: c,
+        price: CARDS[c.id].rar === "rare" ? ri(140, 175) : CARDS[c.id].rar === "uncommon" ? ri(75, 105) : ri(45, 70),
+        sold: false })),
+      relic: randomRelic(), relicPrice: 160, relicSold: false,
+      potion: pick(Object.keys(POTIONS)), potionPrice: 50, potionSold: false,
+      removePrice: 75, removed: false,
+    };
+  }
+  if (node.type === "event") G.event = makeEvent();
+  G.screen = node.type; render();
+}
+function leaveNode() {          // finish a non-combat node, back to the map
+  if (G.pendingNode) completeNode(G.pendingNode);
+  G.pendingNode = null; G.screen = "map"; render();
+}
+const EVENTS = [
+  { icon:"🐚", title:"The Singing Shell",
+    text:"A shell the size of a boat hums a song you almost remember. Listening might teach you something — or take something.",
+    choices:[
+      { label:"Listen closely", fn(){ const c = pick(draftChoices(1)); G.deck.push(c);
+          return `The song etches itself into you. Added ${CARDS[c.id].name} to your deck.`; } },
+      { label:"Pry it open", fn(){ const g = ri(40, 80); gainGold(g); G.hp = Math.max(1, G.hp - 6);
+          return `Pearls! +${g} gold. The shell snaps shut on your hand (-6 HP).`; } },
+      { label:"Swim away", fn(){ return "Some songs are hooks. You leave it singing."; } },
+    ] },
+  { icon:"⛵", title:"The Drowned Shrine",
+    text:"A shrine to a forgotten tide-god. An offering bowl still glitters in the gloom.",
+    choices:[
+      { label:"Offer 50 gold", fn(){ if (G.gold < 50) return "You don't have 50 gold to offer.";
+          G.gold -= 50; G.maxhp += 6; G.hp += 6;
+          return "Warmth floods your chest. +6 Max HP."; } },
+      { label:"Take the glitter", fn(){ const g = ri(60, 110); gainGold(g);
+          return `You pocket ${g} gold. The water feels colder now.`; } },
+      { label:"Rest in its shadow", fn(){ const h = Math.round(G.maxhp * 0.2);
+          G.hp = Math.min(G.maxhp, G.hp + h); return `You drift, half-asleep. Healed ${h} HP.`; } },
+    ] },
+  { icon:"🦈", title:"The Wounded Hunter",
+    text:"A great shark circles slowly, a harpoon buried in its flank. Its eye fixes on you — wary, not yet hungry.",
+    choices:[
+      { label:"Pull the harpoon free", fn(){ const r = randomRelic();
+          if (r) { gainRelic(r); return `It nudges a shining trinket toward you: ${RELICS[r].name}!`; }
+          gainGold(60); return "It leaves you a mouthful of old coins (+60 gold)."; } },
+      { label:"Strike while it's weak", fn(){ G.hp = Math.max(1, G.hp - 10); const g = ri(50, 90); gainGold(g);
+          return `A thrashing fight. You win ${g} gold of salvage, but lose 10 HP.`; } },
+      { label:"Back away slowly", fn(){ return "You both live. That counts as a win down here."; } },
+    ] },
+];
+function makeEvent() {
+  const ev = pick(EVENTS);
+  return { icon: ev.icon, title: ev.title, text: ev.text, choices: ev.choices, result: null };
+}
+
+/* ---------- rendering ---------- */
+function statusChips(s, isPlayer) {
+  const chips = [];
+  if (s.block > 0) chips.push(`<span class="chip block">🛡️ Block ${s.block}</span>`);
+  if (s.str > 0) chips.push(`<span class="chip buff">💪 Strength ${s.str}</span>`);
+  if (s.poison > 0) chips.push(`<span class="chip poison">☠️ Poison ${s.poison}</span>`);
+  if (s.vuln > 0) chips.push(`<span class="chip bad">💔 Vulnerable ${s.vuln}</span>`);
+  if (s.weak > 0) chips.push(`<span class="chip bad">🌫️ Weak ${s.weak}</span>`);
+  if (isPlayer && s.plated > 0) chips.push(`<span class="chip block">🐚 Plated ${s.plated}</span>`);
+  if (isPlayer && s.toxic > 0) chips.push(`<span class="chip poison">🌺 Toxic ${s.toxic}</span>`);
+  if (isPlayer && s.focus > 0) chips.push(`<span class="chip buff">👁️ Focus ${s.focus}</span>`);
+  return chips.join("");
+}
+function renderHUD() {
+  const relics = G.relics.map(id =>
+    `<span class="relic-chip" title="${RELICS[id].name}: ${RELICS[id].desc}">${RELICS[id].icon} ${RELICS[id].name}</span>`).join("");
+  const potions = G.potions.map((id, i) =>
+    `<span class="potion-chip" title="${POTIONS[id].name}: ${POTIONS[id].desc} (click to use)"
+       onclick="usePotion(${i})">${POTIONS[id].icon} ${POTIONS[id].name}</span>`).join("");
+  $("#hud").innerHTML = `
+    <div class="logo">TEAL <span>DESCENT</span></div>
+    <div class="hud-item">❤️ ${G.hp}<small>/${G.maxhp}</small></div>
+    <div class="hud-item">🪙 ${G.gold} <small>gold</small></div>
+    <div class="hud-item">🂠 ${G.deck.length} <small>cards in deck</small></div>
+    <div class="hud-item">🌊 <small>depth</small> ${G.stats.floors}/9</div>
+    <div class="hud-item"><small>seed</small> ${G.seed}</div>
+    <div class="hud-spacer"></div>
+    <div>${relics || '<span class="hud-item"><small>no relics yet</small></span>'}</div>
+    <div>${potions}</div>
+    <button class="btn ghost" onclick="showDeck()">🂠 Deck (${G.deck.length})</button>
+    <button class="btn ghost" onclick="showHelp()">? How to play</button>
+    <button class="btn ghost" onclick="toggleMute()">${muted ? "🔇 Sound off" : "🔊 Sound on"}</button>`;
+}
+function toggleMute() { muted = !muted; renderHUD(); if (!muted) sfx.click(); }
+
+function render() {
+  renderHUD();
+  const m = $("#main");
+  if (G.screen === "title") m.innerHTML = titleHTML();
+  else if (G.screen === "map") m.innerHTML = mapHTML();
+  else if (G.screen === "combat") m.innerHTML = combatHTML();
+  else if (G.screen === "reward") m.innerHTML = rewardHTML();
+  else if (G.screen === "rest") m.innerHTML = restHTML();
+  else if (G.screen === "shop") m.innerHTML = shopHTML();
+  else if (G.screen === "event") m.innerHTML = eventHTML();
+  else if (G.screen === "treasure") m.innerHTML = treasureHTML();
+  else if (G.screen === "win") m.innerHTML = endHTML(true);
+  else if (G.screen === "lose") m.innerHTML = endHTML(false);
+}
+function titleHTML() {
+  return `<div id="title-wrap">
+    <div class="orb"></div>
+    <h1>TEAL <span>DESCENT</span></h1>
+    <p>Descend a glowing abyss one card at a time. Draft a deck, read the
+       intentions of the things that hunt you, hoard relics — and face the
+       Abyssal Sovereign at the bottom. Death is permanent; the seed is not.</p>
+    <div class="center-col">
+      <button class="btn big" onclick="beginRun()">🌊 Begin the Descent</button>
+      <button class="btn ghost" onclick="showHelp()">How to play</button>
+      <div class="hud-item"><small>run seed</small> ${G.seed} &nbsp;·&nbsp;
+        <small>add</small> ?seed=123 <small>to the URL to replay a run</small></div>
+    </div>
+  </div>`;
+}
+function beginRun() { sfx.win(); G.screen = "map"; render(); }
+function mapHTML() {
+  const reach = reachableIds();
+  let paths = "";
+  for (const n of G.map) for (const nid of n.next) {
+    const t = nodeById(nid);
+    const lit = n.done && (t.done || reach.includes(t.id));
+    paths += `<line x1="${n.x * 12.4}" y1="${n.y * 6}" x2="${t.x * 12.4}" y2="${t.y * 6}"
+      stroke="${lit ? "#f2c14e" : "rgba(25,227,194,.30)"}" stroke-width="${lit ? 3.4 : 2}"
+      stroke-dasharray="7 6" stroke-linecap="round"/>`;
+  }
+  const nodes = G.map.map(n => {
+    const t = NODE_TYPES[n.type];
+    const cls = ["map-node", n.type === "boss" ? "boss" : "",
+      n.done ? "done" : "", G.currentId === n.id ? "current" : "",
+      reach.includes(n.id) ? "reachable" : ""].join(" ");
+    return `<div class="${cls}" style="left:${n.x}%;top:${n.y}%"
+      ${reach.includes(n.id) ? `onclick="enterNode(${n.id})"` : ""}
+      title="${t.label}">${t.icon}<span class="nl">${t.label}</span></div>`;
+  }).join("");
+  const legend = Object.values(NODE_TYPES).map(t => `<span>${t.icon} ${t.label}</span>`).join("");
+  return `<div class="screen-title">🌊 Choose your descent</div>
+    <div class="screen-sub">${G.currentId == null
+      ? "Pick a glowing starting room. Every path leads down to the Sovereign."
+      : "The gold path is where you've been. Glowing rooms are within reach."}</div>
+    <div id="map-wrap"><svg viewBox="0 0 1240 600" preserveAspectRatio="none">${paths}</svg>${nodes}</div>
+    <div class="map-legend">${legend}</div>`;
+}
+function combatHTML() {
+  const sel = C.selected >= 0 ? C.hand[C.selected] : null;
+  const enemies = C.enemies.map((e, i) => {
+    const m = ENEMIES[e.typeId].moves[e.moveIdx];
+    const pct = Math.max(0, e.hp / e.maxhp * 100);
+    return `<div class="enemy ${e.boss ? "boss" : ""} ${e.dead ? "dying" : ""}
+        ${sel && !e.dead ? "targetable" : ""}" data-eid="${i}"
+        ${sel && !e.dead ? `onclick="playCard(${C.selected}, C.enemies[${i}])"` : ""}>
+      <div><span class="intent ${m.kind === "atk" ? "" : "calm"}">${e.dead ? "💀 Slain" : intentText(m)}</span></div>
+      <div class="body">${e.icon}</div>
+      <div class="ename">${e.name}${e.elite ? " ⭐" : ""}${e.boss ? ` · Phase ${e.phase}` : ""}</div>
+      <div class="hpbar"><div class="fill" style="width:${pct}%"></div>
+        <div class="hptext">❤️ ${e.hp} / ${e.maxhp}</div></div>
+      <div class="status-row">${statusChips(e, false)}</div>
+    </div>`;
+  }).join("");
+  const pips = Array.from({ length: Math.max(C.maxEnergy, C.energy) }, (_, i) =>
+    `<span class="orb-pip ${i < C.energy ? "" : "spent"}">⚡</span>`).join("");
+  const hand = C.hand.map((c, i) => {
+    const v = cardVals(c);
+    return cardHTML(c, { cls: (i === C.selected ? "selected " : "") + (v.cost > C.energy ? "unplayable" : ""),
+                         attrs: `onclick="tryPlayCard(${i})" title="Hotkey ${i + 1}"` });
+  }).join("");
+  const ppct = Math.max(0, G.hp / G.maxhp * 100);
+  return `
+  <div id="combat-top">
+    <div id="player-panel" class="panel">
+      <div class="avatar">🧜</div>
+      <div class="pname">THE DIVER</div>
+      <div class="hpbar player"><div class="fill" style="width:${ppct}%"></div>
+        <div class="hptext">❤️ ${G.hp} / ${G.maxhp}</div></div>
+      <div class="status-row">${statusChips(C.p, true) || '<span class="chip">no status</span>'}</div>
+      <div style="margin-top:8px;color:var(--muted);font-size:13px">Turn ${C.turn} · ${C.node.type === "boss" ? "👑 BOSS" : C.node.type === "elite" ? "⭐ ELITE" : "combat"}</div>
+    </div>
+    <div id="enemies">${enemies}</div>
+  </div>
+  <div id="target-hint">${sel ? `🎯 Choose a target for ${CARDS[sel.id].name} — click an enemy (Esc to cancel)` : ""}</div>
+  <div id="combat-bar">
+    <div id="energy">${pips}<span>Energy ${C.energy}/${C.maxEnergy}</span></div>
+    <span class="pile" onclick="showPile('draw')">🂠 Draw pile <b>${C.drawPile.length}</b></span>
+    <span class="pile" onclick="showPile('discard')">🗑️ Discard <b>${C.discard.length}</b></span>
+    <span class="pile" onclick="showPile('exhausted')">🔥 Exhaust <b>${C.exhausted.length}</b></span>
+    <span class="pile" onclick="showDeck()">📚 Deck <b>${G.deck.length}</b></span>
+    <div id="combat-log">${C.log}</div>
+    <button class="btn gold big" onclick="endTurn()" ${C.busy || C.over ? "disabled" : ""}>End Turn ⏭️</button>
+  </div>
+  <div id="hand">${hand || '<div class="screen-sub">No cards in hand — End Turn to draw again.</div>'}</div>`;
+}
+function rewardHTML() {
+  const r = G.reward;
+  const cards = r.cards.map((c, i) =>
+    cardHTML(c, { cls: "static", attrs: `onclick="takeReward(${i})" style="cursor:pointer"` })).join("");
+  return `<div class="screen-title">🏆 Victory!</div>
+    <div class="screen-sub">The water clears. You claim <b style="color:var(--gold)">🪙 ${r.gold} gold</b>
+      ${r.relicGained ? `· Relic: <b style="color:var(--gold)">${RELICS[r.relicGained].icon} ${RELICS[r.relicGained].name}</b> (${RELICS[r.relicGained].desc})` : ""}
+      ${r.potionGained ? `· Potion: <b>${POTIONS[r.potionGained].icon} ${POTIONS[r.potionGained].name}</b>` : ""}</div>
+    <div class="screen-sub" style="font-size:17px;color:var(--ink)">Add one card to your deck:</div>
+    <div class="choice-row">${cards}</div>
+    <div class="center-col" style="margin-top:22px">
+      <button class="btn ghost" onclick="takeReward(-1)">Skip — take no card</button>
+    </div>`;
+}
+function takeReward(i) {
+  if (i >= 0) { G.deck.push(G.reward.cards[i]); sfx.gold(); }
+  G.reward = null; G.screen = "map"; render();
+}
+
+function restHTML() {
+  const heal = Math.round(G.maxhp * 0.3);
+  return `<div class="screen-title">🔥 A Warm Vent</div>
+    <div class="screen-sub">Hot water bubbles from the rock. For a moment, the abyss lets you breathe.</div>
+    <div class="choice-row">
+      <div class="panel choice-box"><h3>💚 Rest</h3>
+        <p>Heal <b>${heal} HP</b> (30% of max). Currently ${G.hp}/${G.maxhp} HP.</p>
+        <button class="btn" onclick="restHeal()">Rest &amp; heal</button></div>
+      <div class="panel choice-box"><h3>⚒️ Sharpen</h3>
+        <p>Upgrade one card in your deck — stronger numbers, forever.</p>
+        <button class="btn gold" onclick="showUpgradePicker()">Upgrade a card</button></div>
+    </div>
+    <div class="center-col" style="margin-top:20px">
+      <button class="btn ghost" onclick="leaveNode()">Leave without resting</button></div>`;
+}
+function restHeal() {
+  G.hp = Math.min(G.maxhp, G.hp + Math.round(G.maxhp * 0.3));
+  sfx.win(); leaveNode();
+}
+function shopHTML() {
+  const s = G.shop;
+  const cards = s.cards.map((it, i) =>
+    cardHTML(it.card, { cls: "static" + (it.sold ? " sold" : ""), price: it.price,
+      attrs: it.sold ? "" : `onclick="buyCard(${i})" style="cursor:pointer" title="Click to buy"` })).join("");
+  const relicBox = s.relic ? `<div class="panel choice-box"><h3>${RELICS[s.relic].icon} ${RELICS[s.relic].name}</h3>
+      <p>${RELICS[s.relic].desc}</p>
+      <button class="btn gold" ${s.relicSold || G.gold < s.relicPrice ? "disabled" : ""}
+        onclick="buyRelic()">${s.relicSold ? "Sold" : "Buy · 🪙 " + s.relicPrice}</button></div>` : "";
+  return `<div class="screen-title">🛒 The Sunken Market</div>
+    <div class="screen-sub">A hermit crab merchant clicks its claws. “Fine wares, diver. You have 🪙 ${G.gold}.”</div>
+    <div class="choice-row" style="margin-bottom:26px">${cards}</div>
+    <div class="choice-row">
+      ${relicBox}
+      <div class="panel choice-box"><h3>${POTIONS[s.potion].icon} ${POTIONS[s.potion].name}</h3>
+        <p>${POTIONS[s.potion].desc}</p>
+        <button class="btn gold" ${s.potionSold || G.gold < s.potionPrice || G.potions.length >= 3 ? "disabled" : ""}
+          onclick="buyPotion()">${s.potionSold ? "Sold" : G.potions.length >= 3 ? "Potion belt full" : "Buy · 🪙 " + s.potionPrice}</button></div>
+      <div class="panel choice-box"><h3>🗑️ Card Removal</h3>
+        <p>The crab will eat one card from your deck. A thinner deck is a sharper deck.</p>
+        <button class="btn gold" ${s.removed || G.gold < s.removePrice ? "disabled" : ""}
+          onclick="showRemovePicker()">${s.removed ? "Done" : "Remove a card · 🪙 " + s.removePrice}</button></div>
+    </div>
+    <div class="center-col" style="margin-top:22px">
+      <button class="btn" onclick="leaveNode()">Leave the market ⏭️</button></div>`;
+}
+function buyCard(i) {
+  const it = G.shop.cards[i];
+  if (it.sold || G.gold < it.price) return;
+  G.gold -= it.price; it.sold = true; G.deck.push(it.card); sfx.gold(); render();
+}
+function buyRelic() {
+  const s = G.shop;
+  if (!s.relic || s.relicSold || G.gold < s.relicPrice) return;
+  G.gold -= s.relicPrice; s.relicSold = true; gainRelic(s.relic); sfx.gold(); render();
+}
+function buyPotion() {
+  const s = G.shop;
+  if (s.potionSold || G.gold < s.potionPrice || G.potions.length >= 3) return;
+  G.gold -= s.potionPrice; s.potionSold = true; G.potions.push(s.potion); sfx.gold(); render();
+}
+function eventHTML() {
+  const ev = G.event;
+  const body = ev.result
+    ? `<p style="text-align:center;font-size:16.5px;line-height:1.65;max-width:620px;margin:0 auto 20px">${ev.result}</p>
+       <div class="center-col"><button class="btn" onclick="leaveNode()">Continue descending ⏭️</button></div>`
+    : `<div class="center-col">${ev.choices.map((ch, i) =>
+        `<button class="btn ghost" style="font-size:15.5px;padding:11px 26px" onclick="chooseEvent(${i})">${ch.label}</button>`).join("")}</div>`;
+  return `<div class="big-emoji">${ev.icon}</div>
+    <div class="screen-title">${ev.title}</div>
+    <div class="screen-sub" style="max-width:640px;margin:0 auto 20px;line-height:1.65;font-size:16px">${ev.text}</div>
+    ${body}`;
+}
+function chooseEvent(i) {
+  G.event.result = G.event.choices[i].fn();
+  sfx.gold(); render();
+}
+function treasureHTML() {
+  return `<div class="big-emoji">💎</div>
+    <div class="screen-title">A Sunken Cache</div>
+    <div class="screen-sub">A chest from a ship that never reached port, still sealed against the dark.</div>
+    <div class="center-col"><button class="btn gold big" onclick="openTreasure()">Open the chest</button></div>`;
+}
+function openTreasure() {
+  const gold = ri(55, 95); gainGold(gold);
+  const r = randomRelic();
+  let msg = `🪙 +${gold} gold`;
+  if (r) { gainRelic(r); msg += ` · Relic: ${RELICS[r].icon} ${RELICS[r].name} — ${RELICS[r].desc}`; }
+  else if (G.potions.length < 3) { const p = pick(Object.keys(POTIONS)); G.potions.push(p);
+    msg += ` · Potion: ${POTIONS[p].icon} ${POTIONS[p].name}`; }
+  sfx.gold();
+  $("#main").innerHTML = `<div class="big-emoji">🎁</div>
+    <div class="screen-title">Treasure claimed!</div>
+    <div class="screen-sub" style="font-size:17px">${msg}</div>
+    <div class="center-col"><button class="btn" onclick="leaveNode()">Continue descending ⏭️</button></div>`;
+  renderHUD();
+}
+function endHTML(won) {
+  const st = G.stats;
+  return `<div class="big-emoji">${won ? "👑" : "💀"}</div>
+    <div class="screen-title" style="color:${won ? "var(--gold)" : "var(--red)"}">
+      ${won ? "THE ABYSS BOWS TO YOU" : "THE DEEP KEEPS YOU"}</div>
+    <div class="screen-sub">${won
+      ? "The Abyssal Sovereign shatters into a thousand glowing shards. You ascend, crowned in teal light."
+      : "Your light gutters out in the dark. But every descent teaches the next diver."}</div>
+    <div style="max-width:640px;margin:0 auto">
+      <div class="stats-grid">
+        <div class="stat-box"><div class="v">${st.floors}/9</div><div class="k">Depth reached</div></div>
+        <div class="stat-box"><div class="v">${st.kills}</div><div class="k">Enemies slain</div></div>
+        <div class="stat-box"><div class="v">${st.turns}</div><div class="k">Turns fought</div></div>
+        <div class="stat-box"><div class="v">${st.cardsPlayed}</div><div class="k">Cards played</div></div>
+        <div class="stat-box"><div class="v">🪙 ${st.goldEarned}</div><div class="k">Gold earned</div></div>
+        <div class="stat-box"><div class="v">${G.deck.length}</div><div class="k">Final deck size</div></div>
+      </div>
+      <div class="screen-sub">Relics: ${G.relics.length
+        ? G.relics.map(id => RELICS[id].icon + " " + RELICS[id].name).join(" · ") : "none"}
+        &nbsp;·&nbsp; Seed ${G.seed}</div>
+      <div class="center-col">
+        <button class="btn big" onclick="restartRun()">🌊 New Descent</button>
+        <button class="btn ghost" onclick="restartRun(true)">Replay seed ${G.seed}</button>
+      </div>
+    </div>`;
+}
+function restartRun(sameSeed) {
+  const seed = sameSeed ? G.seed : (Math.floor(Math.random() * 900000) + 1000);
+  newRun(seed); G.screen = "map"; C = null; sfx.click(); render();
+}
+
+/* ---------- modals: deck / piles / pickers / help ---------- */
+function openModal(html) { $("#modal").innerHTML = html; $("#modal-back").classList.add("open"); }
+function closeModal() { $("#modal-back").classList.remove("open"); }
+$("#modal-back").addEventListener("click", e => { if (e.target.id === "modal-back") closeModal(); });
+function cardGrid(cards, onClickName) {
+  if (!cards.length) return '<div class="screen-sub">Empty.</div>';
+  return `<div class="deck-grid">${cards.map((c, i) =>
+    cardHTML(c, { cls: "static", attrs: onClickName ? `onclick="${onClickName}(${i})" style="cursor:pointer"` : "" })
+  ).join("")}</div>`;
+}
+function showDeck() {
+  const sorted = G.deck.slice().sort((a, b) =>
+    CARDS[a.id].type.localeCompare(CARDS[b.id].type) || CARDS[a.id].name.localeCompare(CARDS[b.id].name));
+  openModal(`<h2>🂠 Your Deck (${G.deck.length} cards)</h2>${cardGrid(sorted)}
+    <div class="center-col"><button class="btn" onclick="closeModal()">Close (Esc)</button></div>`);
+}
+function showPile(which) {
+  if (!C) return;
+  const titles = { draw: "🂠 Draw pile (order hidden)", discard: "🗑️ Discard pile", exhausted: "🔥 Exhausted this combat" };
+  const cards = which === "draw" ? C.drawPile.slice().sort((a, b) => CARDS[a.id].name.localeCompare(CARDS[b.id].name))
+                                 : C[which];
+  openModal(`<h2>${titles[which]} (${cards.length})</h2>${cardGrid(cards)}
+    <div class="center-col"><button class="btn" onclick="closeModal()">Close (Esc)</button></div>`);
+}
+let pickerList = [];
+function showUpgradePicker() {
+  pickerList = G.deck.filter(c => !c.up);
+  if (!pickerList.length) { alert("Every card is already upgraded."); return; }
+  openModal(`<h2>⚒️ Choose a card to upgrade</h2>${cardGrid(pickerList, "doUpgrade")}
+    <div class="center-col"><button class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+}
+function doUpgrade(i) {
+  pickerList[i].up = true; sfx.win(); closeModal(); leaveNode();
+}
+function showRemovePicker() {
+  pickerList = G.deck.slice();
+  openModal(`<h2>🗑️ Choose a card to remove (🪙 ${G.shop.removePrice})</h2>${cardGrid(pickerList, "doRemove")}
+    <div class="center-col"><button class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+}
+function doRemove(i) {
+  const c = pickerList[i];
+  G.deck = G.deck.filter(x => x.uid !== c.uid);
+  G.gold -= G.shop.removePrice; G.shop.removed = true;
+  sfx.gold(); closeModal(); render();
+}
+function showHelp() {
+  openModal(`<h2>🌊 How to play Teal Descent</h2>
+  <div class="help-text">
+    <p><b>Goal:</b> cross the branching map and slay <b>The Abyssal Sovereign</b> 👑 at the far right. If your HP hits 0, the run ends.</p>
+    <p><b>Map:</b> click a glowing room to enter it. ⚔️ fight · 💀 elite (harder, drops a relic) · 🔥 rest (heal or upgrade) · 🛒 shop · ❓ event · 💎 treasure.</p>
+    <p><b>Combat:</b> you have <b>3 Energy</b> ⚡ and draw <b>5 cards</b> each turn. Click a card to play it; attacks ask you to click a target enemy when several are alive. Press <b>End Turn</b> (or Space / E) when done — then enemies act.</p>
+    <p><b>Intents:</b> the badge above each enemy shows exactly what it will do next: ⚔️ attack damage (×N = multi-hit), 🛡️ defend, ▲ buff, ▼ debuff. Plan around it!</p>
+    <p><b>Block</b> 🛡️ absorbs damage, then decays at the start of your next turn. <b>Vulnerable</b> = take 50% more attack damage. <b>Weak</b> = deal 25% less. <b>Poison</b> ☠️ ticks down at the start of the victim's turn, ignoring Block. <b>Strength</b> 💪 adds damage to every attack hit.</p>
+    <p><b>Drafting:</b> after each fight pick 1 of 3 cards (or skip). A lean, focused deck beats a bloated one — remove weak cards at shops. <b>Relics</b> give permanent passive powers; <b>potions</b> (top bar) are one-shot boosts, click to use.</p>
+    <p><b>Keys:</b> 1–9 play a card · Space/E end turn · Esc closes dialogs. Add <b>?seed=123</b> to the URL for a reproducible run.</p>
+  </div>
+  <div class="center-col" style="margin-top:14px"><button class="btn" onclick="closeModal()">Dive in 🌊</button></div>`);
+}
+
+/* ---------- keyboard ---------- */
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if ($("#modal-back").classList.contains("open")) closeModal();
+    else if (C && C.selected >= 0) { C.selected = -1; render(); }
+    return;
+  }
+  if ($("#modal-back").classList.contains("open")) return;
+  if (G.screen !== "combat" || !C) return;
+  if (e.key >= "1" && e.key <= "9") tryPlayCard(Number(e.key) - 1);
+  else if (e.key === " " || e.key === "Enter" || e.key.toLowerCase() === "e") {
+    e.preventDefault(); endTurn();
+  }
+});
+
+/* ---------- deterministic screenshot states (?shot=…) ---------- */
+function setupShot(kind) {
+  newRun(20261212);
+  // a believable mid-run: some rooms done along one path, richer deck/relics
+  G.hp = 62; G.maxhp = 90; G.gold = 187;
+  gainRelic("pearl"); G.maxhp = 90; G.hp = 62;
+  gainRelic("ember"); gainRelic("coral"); gainRelic("swift");
+  G.potions = ["heal", "bomb"];
+  ["heavy", "shatter", "fortify", "might", "cleave"].forEach((id, i) =>
+    G.deck.push(makeCard(id, i === 0)));
+  G.deck[0].up = true;                       // an upgraded Strike+
+  let node = G.map.find(n => n.col === 0);
+  for (let step = 0; step < 4 && node; step++) {
+    completeNode(node);
+    node = nodeById(node.next[0]);
+  }
+  G.stats = { kills: 9, turns: 21, cardsPlayed: 64, goldEarned: 243, floors: 4 };
+  if (kind === "map") { G.screen = "map"; render(); return; }
+  if (kind === "reward") {
+    gainGold(23);
+    G.reward = { gold: 23, elite: false, relicGained: null, potionGained: "aegis",
+      cards: [makeCard("mael"), makeCard("pierce"), makeCard("bloom")] };
+    G.screen = "reward"; render(); return;
+  }
+  // combat / boss: hand-picked rich state
+  const fakeNode = kind === "boss"
+    ? G.map.find(n => n.type === "boss")
+    : { id: 999, col: 4, row: 1, type: "combat", next: [], done: false };
+  startCombat(fakeNode);
+  if (kind === "combat") {
+    C.enemies = [spawnEnemy("shark", 1), spawnEnemy("jelly", 1)];
+    C.enemies[0].hp = 38; C.enemies[0].moveIdx = 0;          // ⚔️ Attack 12
+    C.enemies[1].hp = 21; C.enemies[1].poison = 4; C.enemies[1].moveIdx = 0; // ▼ Weak 2
+  } else {
+    G.stats.floors = 9; C.enemies[0].hp = 121; C.enemies[0].phase = 2; C.enemies[0].str = 2;
+    C.enemies[0].moveIdx = 2;                                // ⚔️ Attack 8×3
+    C.enemies[0].vuln = 2; C.enemies[0].poison = 6;
+  }
+  C.hand = [makeCard("strike", true), makeCard("shatter"), makeCard("fortify"),
+            makeCard("venom"), makeCard("surge")];
+  C.drawPile = G.deck.slice(0, 7).map(c => ({ uid: c.uid, id: c.id, up: c.up }));
+  C.discard = G.deck.slice(7, 10).map(c => ({ uid: c.uid, id: c.id, up: c.up }));
+  C.energy = 3; C.maxEnergy = 3; C.turn = kind === "boss" ? 6 : 3;
+  C.p.block = 8; C.p.str = 2;
+  C.log = kind === "boss"
+    ? "The Sovereign rears back for a triple strike. Your move, diver."
+    : "The shark circles. The jelly dims the water. Your move, diver.";
+  G.screen = "combat"; render();
+}
+
+/* ---------- boot ---------- */
+(function boot() {
+  const params = new URLSearchParams(location.search);
+  const shot = params.get("shot");
+  if (shot && ["combat", "map", "reward", "boss"].includes(shot)) { setupShot(shot); return; }
+  const seedParam = parseInt(params.get("seed"), 10);
+  newRun(Number.isFinite(seedParam) ? seedParam : Math.floor(Math.random() * 900000) + 1000);
+  render();
+})();
+</script>
+</body>
+</html>
